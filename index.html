@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stock ranker">
+<title>Stock ranker</title>
+<meta name="description" content="Daily model ranking of liquid NSE stocks: probability of beating the Nifty 50 and a suggested holding period.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f7f7f7; --surface: #ffffff; --surface-2: #f1f1f1; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+  --accent: #257de0; --up: #006c10; --down: #c33232; --base: #9c9c9c;
+  --bar: #257de0; --bar-weak: #9dc8f7;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #171717; --surface-2: #222222; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #2c2c2c; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --accent: #338ced; --up: #53c556; --down: #eb6263; --base: #777777; --bar: #338ced; --bar-weak: #1b64be;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #171717; --surface-2: #222222; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #2c2c2c; --axis: #474747; --ring: rgba(255,255,255,0.10);
+  --accent: #338ced; --up: #53c556; --down: #eb6263; --base: #777777; --bar: #338ced; --bar-weak: #1b64be;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--font); padding-bottom: env(safe-area-inset-bottom); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+header { padding: 18px 0 6px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+h1 { font-size: 22px; margin: 0; }
+.sub { color: var(--ink-2); font-size: 13px; }
+.pill { display: inline-block; font-size: 11px; border: 1px solid var(--ring); border-radius: 999px; padding: 2px 8px; color: var(--ink-2); }
+nav.tabs { position: sticky; top: 0; z-index: 10; background: var(--page); border-bottom: 1px solid var(--grid); }
+nav.tabs .wrap { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+nav.tabs button { flex: none; border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 600; padding: 12px 10px; border-bottom: 2px solid transparent; cursor: pointer; }
+nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+section { padding: 14px 0 24px; }
+section[hidden] { display: none; }
+h2 { font-size: 18px; margin: 4px 0 4px; }
+.lede { color: var(--ink-2); font-size: 14px; margin: 0 0 12px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.chip { border: 1px solid var(--ring); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+select, input[type=search] { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--ring); background: var(--surface); color: var(--ink); }
+input[type=search] { flex: 1; min-width: 160px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.row { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 12px; cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%; }
+.row:hover { border-color: var(--axis); }
+.rk { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-2); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.nm { font-weight: 600; line-height: 1.25; }
+.meta { color: var(--ink-2); font-size: 12px; }
+.pr { text-align: right; }
+.pr .p { font-size: 18px; font-weight: 700; }
+.pr .h { font-size: 12px; color: var(--ink-2); }
+.pbar { height: 4px; border-radius: 2px; background: var(--grid); margin-top: 6px; position: relative; overflow: hidden; }
+.pbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--bar); border-radius: 2px; }
+.pbar b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink-2); }
+.more { display: block; margin: 12px auto 0; }
+.mkt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.mk { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 12px; }
+.mk .l { color: var(--ink-2); font-size: 12px; line-height: 1.3; }
+.mk .v { font-size: 20px; font-weight: 700; margin-top: 4px; }
+.mk .r { font-size: 12px; color: var(--ink-2); }
+.news a { color: var(--ink); text-decoration: none; }
+.news a:hover { text-decoration: underline; }
+.news li { margin: 0 0 8px; }
+.news .src { color: var(--ink-2); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 7px 6px; border-bottom: 1px solid var(--grid); text-align: right; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--ink-2); font-weight: 600; font-size: 12px; }
+.tbl { overflow-x: auto; }
+svg text { font: 11px var(--font); fill: var(--ink-2); }
+.sheet { position: fixed; inset: 0; z-index: 30; display: none; }
+.sheet.open { display: block; }
+.sheet .bg { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+.sheet .pane { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92vh; overflow-y: auto; background: var(--page); border-radius: 16px 16px 0 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
+@media (min-width: 900px) { .sheet .pane { top: 0; bottom: 0; left: auto; right: 0; width: 520px; max-height: none; border-radius: 0; } }
+.close { float: right; border: 1px solid var(--ring); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
+.reasons li { margin: 4px 0; }
+.up { color: var(--up); } .down { color: var(--down); }
+.note { font-size: 12px; color: var(--ink-2); }
+.warn { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 8px; font-size: 13px; color: var(--ink-2); margin-bottom: 12px; }
+.iconbtn { border: 1px solid var(--ring); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 8px; font-size: 12px; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.15); z-index: 5; }
+.chart { position: relative; }
+@media (max-width: 640px) { .mkt { grid-template-columns: repeat(2, 1fr); } h1 { font-size: 20px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div><h1>Stock ranker</h1><div class="sub" id="asof"></div></div>
+  <div><span class="pill">Model estimates, not advice</span> <button class="iconbtn" id="themeBtn" type="button" aria-label="Switch theme">Theme</button></div>
+</div></header>
+<nav class="tabs" aria-label="Sections"><div class="wrap" role="tablist">
+  <button role="tab" aria-selected="true" data-t="ranks">Today's ranks</button>
+  <button role="tab" aria-selected="false" data-t="market">Market</button>
+  <button role="tab" aria-selected="false" data-t="track">Track record</button>
+  <button role="tab" aria-selected="false" data-t="how">How it works</button>
+</div></nav>
+
+<main class="wrap">
+<section id="ranks">
+  <div class="warn" id="warnBox"></div>
+  <div class="controls" role="group" aria-label="Holding period">
+    <button class="chip" data-h="best" aria-pressed="true">Best period</button>
+    <button class="chip" data-h="1m" aria-pressed="false">1 month</button>
+    <button class="chip" data-h="3m" aria-pressed="false">3 months</button>
+    <button class="chip" data-h="6m" aria-pressed="false">6 months</button>
+    <button class="chip" data-h="12m" aria-pressed="false">12 months</button>
+    <button class="chip" data-h="lag" aria-pressed="false">Likely to lag</button>
+  </div>
+  <div class="controls">
+    <input type="search" id="q" placeholder="Search any stock or symbol" aria-label="Search stocks">
+    <select id="sector" aria-label="Sector"></select>
+  </div>
+  <div class="list" id="list"></div>
+  <button class="chip more" id="moreBtn" type="button">Show more</button>
+</section>
+
+<section id="market" hidden>
+  <h2>Market conditions today</h2>
+  <p class="lede">The economic and political inputs the model sees. "Percentile" compares today with every week since 2005.</p>
+  <div class="mkt" id="mkt"></div>
+  <div class="card" style="margin-top:12px">
+    <h2 style="font-size:15px">How much do market conditions change the scores?</h2>
+    <p class="lede" id="macroNote"></p>
+    <div class="chart" id="impChart"></div>
+  </div>
+  <div class="card" id="ablCard">
+    <h2 style="font-size:15px">Do economic and political conditions actually help?</h2>
+    <p class="note">The same model tested on past years it had not seen, with and without these inputs. Higher "top 5% hit rate" = the best-scored stocks beat the Nifty 50 more often.</p>
+    <div class="tbl" id="ablTable"></div>
+  </div>
+  <div class="card news">
+    <h2 style="font-size:15px">Market headlines</h2>
+    <p class="note">Shown for context. The model does not read news.</p>
+    <ul id="mnews" style="padding-left:18px"></ul>
+  </div>
+</section>
+
+<section id="track" hidden>
+  <h2>Track record</h2>
+  <p class="lede">How the model's picks actually did in past years it had not seen (each year predicted using only earlier data). This is the honest test of the probabilities shown on the first tab.</p>
+  <div class="card"><div class="tbl" id="evalTable"></div>
+    <p class="note">"Usual share" = fraction of all stocks that beat the Nifty 50 over that period. "Top 20 hit rate" = fraction of the model's top 20 each week that beat it. "Top 20 vs average stock" = extra return of the top 20 over the average stock in the universe, before costs.</p></div>
+  <div class="card">
+    <div class="controls" id="calH"></div>
+    <h2 style="font-size:15px">How often each score group beat the index</h2>
+    <p class="note">Each week stocks were split into 20 groups by model score (left = lowest 5%, right = top 5%). Bars = share of each group that beat the Nifty 50 in years the model had not seen. The line is the usual share. These measured rates are the probabilities shown on the first tab.</p>
+    <div class="chart" id="calChart"></div>
+    <h2 style="font-size:15px;margin-top:14px">Top 20 hit rate by year</h2>
+    <div class="chart" id="yearChart"></div>
+  </div>
+  <div class="card"><h2 style="font-size:15px">Live record of this app</h2><div id="live"></div></div>
+</section>
+
+<section id="how" hidden>
+  <h2>How it works</h2>
+  <div class="card">
+    <p><b>What it ranks.</b> Every NSE stock you can buy on Groww that trades at least Rs 1 crore a day, costs at least Rs 10 and has a year of history (about <span id="nScored"></span> stocks today).</p>
+    <p><b>What it estimates.</b> For 1, 3, 6 and 12 months: the probability that the stock's total return (with dividends) beats the Nifty 50's, starting from the next trading day.</p>
+    <p><b>Suggested holding period.</b> The period where the stock's probability is furthest above the usual share of stocks that beat the index. Ties go to the longer period, which costs less in trading and tax.</p>
+    <p><b>What it looks at.</b> Price trends and volatility, sector trends, company results (growth, return on equity, interest coverage, P/E, P/B, each used only from the day it was published), and market, economic and political conditions: Nifty trend, breadth, India VIX, rupee, crude oil, US yields, gold, US stocks, and the general-election and Union Budget calendar.</p>
+    <p><b>What it does not look at.</b> News and social media (headlines are shown, not scored), RBI repo rate and inflation (no free source reachable), company announcements, order books, management changes.</p>
+    <p><b>How it was tested.</b> Year by year since 2010, each year predicted using only data from before it, on every liquid stock including ones that later delisted. See the Track record tab.</p>
+    <p><b>Costs and tax.</b> Probabilities are before costs. A round trip costs about 0.8%, and gains on shares held 12 months or less are taxed at 20% (12.5% after 12 months, above Rs 1.25 lakh a year). Short holding periods need a bigger edge to be worth it.</p>
+    <p><b>Limits.</b> A 60% probability still means 4 in 10 such picks lose to the index. Past patterns can stop working. This is a research tool built from free public data: not investment advice, and the decision is yours.</p>
+    <p class="note" id="gen"></p>
+    <p><button class="chip" type="button" onclick="rankerChangeKey()">Change GitHub key</button></p>
+  </div>
+</section>
+</main>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="bg" data-close></div>
+  <div class="pane" id="pane"></div>
+</div>
+
+
+<div id="bootBar" class="wrap" style="display:none"></div>
+<div id="setup" class="wrap" style="display:none">
+  <div class="card" style="margin-top:14px">
+    <h2>Connect to your rankings</h2>
+    <p class="lede">The rankings are kept in your private GitHub repository <b>lalbharath25-ui/stock-ranker-data</b>. Paste a read-only key once; it is stored only on this phone.</p>
+    <ol class="small" style="padding-left:18px;font-size:14px">
+      <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">github.com/settings/personal-access-tokens/new</a> (signed in as lalbharath25-ui).</li>
+      <li>Name: <i>Stock ranker phone</i>. Expiration: up to 1 year.</li>
+      <li>Repository access: <b>Only select repositories</b> &rarr; <b>stock-ranker-data</b>.</li>
+      <li>Permissions &rarr; Repository permissions &rarr; <b>Contents: Read-only</b>. Nothing else.</li>
+      <li>Generate, copy the key, paste it below.</li>
+    </ol>
+    <label for="keyIn" class="meta">Read-only key</label>
+    <div class="controls" style="margin-top:4px">
+      <input id="keyIn" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_..." style="flex:1;min-width:200px;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--ring);background:var(--surface);color:var(--ink)">
+      <button class="chip" id="keySave" type="button" aria-pressed="true">Save and load</button>
+    </div>
+    <p class="note" id="keyMsg"></p>
+  </div>
+</div>
+<script>
+(() => {
+  const CFG = { owner: "lalbharath25-ui", repo: "stock-ranker-data", path: "today.json" };
+  const CACHE = "ranker-data", CKEY = "./_ranker_today.json";
+  const $ = id => document.getElementById(id);
+  const getKey = () => { try { return localStorage.getItem("rankerKey") || ""; } catch (e) { return ""; } };
+  const setKey = k => { try { k ? localStorage.setItem("rankerKey", k) : localStorage.removeItem("rankerKey"); } catch (e) {} };
+  let started = false;
+  function bar(msg, actions) {
+    const b = $("bootBar"); b.innerHTML = ""; b.style.display = "block";
+    const box = document.createElement("div"); box.className = "warn"; box.style.marginTop = "10px";
+    box.appendChild(document.createTextNode(msg));
+    (actions || []).forEach(([label, fn]) => { const x = document.createElement("button"); x.className = "chip"; x.type = "button"; x.style.marginLeft = "8px"; x.textContent = label; x.onclick = fn; box.appendChild(x); });
+    b.appendChild(box);
+  }
+  async function readCache() { try { const c = await caches.open(CACHE); const r = await c.match(CKEY); return r ? await r.json() : null; } catch (e) { return null; } }
+  async function writeCache(d) { try { const c = await caches.open(CACHE); await c.put(CKEY, new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } })); } catch (e) {} }
+  async function fetchData(key) {
+    const r = await fetch(`https://api.github.com/repos/${CFG.owner}/${CFG.repo}/contents/${CFG.path}?t=${Date.now()}`, {
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" }, cache: "no-store" });
+    if (r.status === 401 || r.status === 403 || r.status === 404) { const e = new Error("key"); e.code = r.status; throw e; }
+    if (!r.ok) throw new Error("http " + r.status);
+    return await r.json();
+  }
+  function start(D) {
+    if (started) return; started = true;
+    $("setup").style.display = "none";
+    document.querySelector("main").style.display = "";
+    window.__RANKER_DATA__ = D;
+    const s = document.createElement("script"); s.textContent = $("appsrc").textContent; document.body.appendChild(s);
+  }
+  function showSetup(msg) {
+    document.querySelector("main").style.display = "none";
+    $("setup").style.display = "block"; $("keyMsg").textContent = msg || "";
+  }
+  async function refresh(manual) {
+    const key = getKey();
+    if (!key) { if (!started) showSetup(""); return; }
+    if (manual) bar("Checking for new rankings...");
+    try {
+      const fresh = await fetchData(key);
+      const old = await readCache();
+      await writeCache(fresh);
+      if (!started) { start(fresh); bar(`Rankings for ${fresh.as_of} (updated ${fresh.generated}).`, [["Refresh", () => refresh(true)]]); }
+      else if (!old || old.generated !== fresh.generated) bar(`New rankings available (${fresh.as_of}).`, [["Show", () => location.reload()]]);
+      else bar(`Up to date: rankings for ${fresh.as_of} (updated ${fresh.generated}).`, [["Refresh", () => refresh(true)]]);
+    } catch (e) {
+      if (e.message === "key") {
+        if (!started) showSetup(e.code === 404 ? "The key can't see the repository. Check step 3 (repository access) and step 4 (Contents: Read-only)." : "GitHub rejected this key (expired or mistyped). Paste a new one.");
+        else bar("Your key no longer works (expired?). Showing the last saved rankings.", [["Change key", () => { setKey(""); location.reload(); }]]);
+      } else if (!started) {
+        bar("No connection and no saved rankings yet. Connect to the internet and try again.", [["Retry", () => location.reload()]]);
+      } else {
+        bar("Offline: showing the last saved rankings.", [["Retry", () => refresh(true)]]);
+      }
+    }
+  }
+  $("keySave").onclick = () => { const k = $("keyIn").value.trim(); if (!k) { $("keyMsg").textContent = "Paste the key first."; return; } setKey(k); $("keyMsg").textContent = "Loading..."; refresh(false); };
+  window.rankerChangeKey = () => { setKey(""); location.reload(); };
+  (async () => {
+    document.querySelector("main").style.display = "none";
+    if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
+    const cached = await readCache();
+    if (cached) { start(cached); bar(`Rankings for ${cached.as_of}. Checking for updates...`); }
+    refresh(false);
+  })();
+})();
+</script>
+
+<script type="text/plain" id="appsrc">
+const D = window.__RANKER_DATA__;
+const pct = (x, d = 0) => (x == null || isNaN(x)) ? "n/a" : (x * 100).toFixed(d) + "%";
+const spct = (x, d = 1) => (x == null || isNaN(x)) ? "n/a" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
+const el = (t, a = {}, txt) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (txt != null) e.textContent = txt; return e; };
+const sv = (t, a = {}) => { const e = document.createElementNS("http://www.w3.org/2000/svg", t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fdate = s => new Date(s + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const rupee = x => "Rs " + Number(x).toLocaleString("en-IN", { maximumFractionDigits: x < 100 ? 2 : 0 });
+const HL = D.horizons;
+let H = "best", shown = 30;
+
+document.getElementById("asof").textContent = `Prices to close of ${fdate(D.as_of)} · ${D.n_scored} stocks scored`;
+document.getElementById("nScored").textContent = D.n_scored;
+document.getElementById("gen").textContent = `Generated ${D.generated}. The laptop uploads new rankings every weekday after 7 pm.`;
+const ev = D.eval;
+const topRate = h => D.buckets[h][D.buckets[h].length - 1].rate, lowRate = h => D.buckets[h][0].rate;
+document.getElementById("warnBox").textContent = `How to read this: over 6 months, ${pct(D.base["6m"])} of stocks usually beat the Nifty 50. In past years the model's top 5% beat it ${pct(topRate("6m"))} of the time and its bottom 5% only ${pct(lowRate("6m"))}. Probabilities shown are those measured hit rates. Model estimates, not advice.`;
+
+/* ---------- ranked list ---------- */
+const sectors = ["All sectors", ...[...new Set(D.stocks.map(s => s.sector))].sort()];
+const secSel = document.getElementById("sector");
+sectors.forEach(s => secSel.appendChild(el("option", { value: s }, s)));
+function current() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const sec = secSel.value;
+  let r = D.stocks.filter(s => (sec === "All sectors" || s.sector === sec) && (!q || s.name.toLowerCase().includes(q) || s.sec_id.toLowerCase().includes(q)));
+  if (H === "lag") r = r.slice().sort((a, b) => a.worst_lift - b.worst_lift);
+  else if (H !== "best") r = r.slice().sort((a, b) => b.lifts[H] - a.lifts[H] || b.score_pct[H] - a.score_pct[H]);
+  return r;
+}
+function renderList() {
+  const list = document.getElementById("list"); list.innerHTML = "";
+  const r = current();
+  r.slice(0, shown).forEach((s, i) => {
+    const h = H === "best" ? s.best_h : (H === "lag" ? s.worst_h : H), p = s.p[h], base = D.base[h];
+    const b = el("button", { class: "row", type: "button", "aria-label": `${s.name}: ${pct(p)} chance to beat the Nifty 50 over ${HL[h]}` });
+    b.append(el("span", { class: "rk" }, String(H === "best" ? s.rank : i + 1)));
+    const mid = el("div"); mid.append(el("div", { class: "nm" }, s.name), el("div", { class: "meta" }, `${s.sec_id} · ${s.sector} · ${rupee(s.price)}`));
+    const bar = el("div", { class: "pbar" }); const fill = el("i"); fill.style.width = (p * 100) + "%"; const mk = el("b"); mk.style.left = (base * 100) + "%"; bar.append(fill, mk); mid.append(bar);
+    const right = el("div", { class: "pr" }); right.append(el("div", { class: "p" }, pct(p)), el("div", { class: "h" }, H === "lag" ? `over ${HL[h]}` : `hold ${HL[h]}`), el("div", { class: "h" }, `usual ${pct(base)}`));
+    b.append(mid, right);
+    b.addEventListener("click", () => openStock(s));
+    list.appendChild(b);
+  });
+  if (!r.length) list.appendChild(el("p", { class: "lede" }, "No stock matches."));
+  document.getElementById("moreBtn").style.display = r.length > shown ? "block" : "none";
+}
+document.querySelectorAll("[data-h]").forEach(b => b.addEventListener("click", () => {
+  H = b.dataset.h; document.querySelectorAll("[data-h]").forEach(c => c.setAttribute("aria-pressed", String(c === b))); shown = 30; renderList();
+}));
+document.getElementById("q").addEventListener("input", () => { shown = 30; renderList(); });
+secSel.addEventListener("change", () => { shown = 30; renderList(); });
+document.getElementById("moreBtn").addEventListener("click", () => { shown += 30; renderList(); });
+
+/* ---------- stock detail sheet ---------- */
+function probBars(host, s) {
+  const W = Math.min(480, host.clientWidth || 480), rowH = 34, Hh = 4 * rowH + 10, lw = 74;
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${Hh}`, width: "100%", role: "img", "aria-label": "Probability by holding period" });
+  Object.keys(HL).forEach((h, i) => {
+    const y = i * rowH + 6, x0 = lw, x1 = W - 50, X = v => x0 + v * (x1 - x0);
+    const t = sv("text", { x: 0, y: y + 14 }); t.textContent = HL[h]; t.style.fill = css("--ink"); svg.appendChild(t);
+    svg.appendChild(sv("rect", { x: x0, y, width: x1 - x0, height: 18, rx: 4, fill: css("--surface-2") }));
+    svg.appendChild(sv("rect", { x: x0, y, width: Math.max(2, X(s.p[h]) - x0), height: 18, rx: 4, fill: h === s.best_h ? css("--bar") : css("--bar-weak") }));
+    svg.appendChild(sv("rect", { x: X(D.base[h]) - 1, y: y - 3, width: 2, height: 24, fill: css("--ink-2") }));
+    const v = sv("text", { x: x1 + 6, y: y + 14 }); v.textContent = pct(s.p[h]); v.style.fill = css("--ink"); svg.appendChild(v);
+  });
+  host.appendChild(svg);
+  host.appendChild(el("p", { class: "note" }, "Bar = chance to beat the Nifty 50 over that period. Grey tick = usual share of stocks that do."));
+}
+function priceChart(host, pts) {
+  if (!pts || pts.length < 3) { host.appendChild(el("p", { class: "note" }, "Price chart shown for the top 100 only.")); return; }
+  const W = Math.min(480, host.clientWidth || 480), Hh = 150, m = { l: 44, r: 8, t: 8, b: 20 };
+  const vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs);
+  const X = i => m.l + i / (pts.length - 1) * (W - m.l - m.r), Y = v => m.t + (1 - (v - lo) / ((hi - lo) || 1)) * (Hh - m.t - m.b);
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${Hh}`, width: "100%", role: "img", "aria-label": "Price over the last year" });
+  [lo, (lo + hi) / 2, hi].forEach(v => { svg.appendChild(sv("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid") })); const t = sv("text", { x: m.l - 4, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = v.toFixed(v < 100 ? 1 : 0); svg.appendChild(t); });
+  const up = vs[vs.length - 1] >= vs[0];
+  svg.appendChild(sv("path", { d: pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: up ? css("--up") : css("--down"), "stroke-width": 2 }));
+  [0, pts.length - 1].forEach(i => { const t = sv("text", { x: X(i), y: Hh - 4, "text-anchor": i ? "end" : "start" }); t.textContent = fdate(pts[i][0]); svg.appendChild(t); });
+  host.appendChild(svg);
+}
+function openStock(s) {
+  const pane = document.getElementById("pane"); pane.innerHTML = "";
+  const close = el("button", { class: "close", type: "button", "data-close": "" }, "Close"); pane.appendChild(close);
+  pane.append(el("h2", { id: "dTitle" }, s.name), el("div", { class: "meta" }, `${s.sec_id} · ${s.sector} · ${rupee(s.price)} · trades about Rs ${s.value_cr.toFixed(1)} crore a day · rank ${s.rank} of ${D.n_scored}`));
+  const c1 = el("div", { class: "card" }); c1.style.marginTop = "12px";
+  const h = s.best_h;
+  c1.append(el("div", { class: "meta" }, "Model's suggested holding period"),
+    el("div", { class: "nm", style: "font-size:20px" }, `${HL[h]}, until about ${fdate(s.hold_until)}`),
+    el("p", { class: "lede", style: "margin:6px 0 0" }, `Its model score ${s.score_pct[h] >= 0.99 ? "is in the top 1% of stocks today" : "is higher than " + pct(s.score_pct[h]) + " of stocks today"}. In past years, ${pct(s.best_p)} of stocks in that score group beat the Nifty 50 over ${HL[h]} (usual share ${pct(s.base)}). Their return over the index: median ${spct(s.typical.median)}, average ${spct(s.typical.mean)}, middle half ${spct(s.typical.q25)} to ${spct(s.typical.q75)} (${s.typical.n.toLocaleString("en-IN")} past cases).`));
+  pane.appendChild(c1);
+  const c2 = el("div", { class: "card" }); c2.appendChild(el("h2", { style: "font-size:15px" }, "Chance to beat the Nifty 50, by holding period")); probBars(c2, s); pane.appendChild(c2);
+  const c3 = el("div", { class: "card reasons" }); c3.appendChild(el("h2", { style: "font-size:15px" }, `Why (for the ${HL[h]} estimate)`));
+  const ul = el("ul", { style: "padding-left:18px;margin:4px 0" });
+  s.up.forEach(t => { const li = el("li"); li.append(el("span", { class: "up" }, "Raises: "), document.createTextNode(t)); ul.appendChild(li); });
+  s.down.forEach(t => { const li = el("li"); li.append(el("span", { class: "down" }, "Lowers: "), document.createTextNode(t)); ul.appendChild(li); });
+  c3.appendChild(ul);
+  c3.appendChild(el("p", { class: "note" }, `Market and political conditions ${s.macro_push >= 0 ? "raise" : "lower"} this stock's score slightly (combined effect ${s.macro_push >= 0 ? "+" : ""}${s.macro_push.toFixed(2)} on the model's log-odds scale).`));
+  pane.appendChild(c3);
+  const c4 = el("div", { class: "card" }); c4.appendChild(el("h2", { style: "font-size:15px" }, "Last 12 months")); priceChart(c4, s.chart); pane.appendChild(c4);
+  if (s.news && s.news.length) {
+    const c5 = el("div", { class: "card news" }); c5.append(el("h2", { style: "font-size:15px" }, "Recent headlines"), el("p", { class: "note" }, "Context only; not used by the model."));
+    const nl = el("ul", { style: "padding-left:18px" });
+    s.news.forEach(n => { const li = el("li"); const a = el("a", { href: n.link, target: "_blank", rel: "noopener noreferrer" }, n.title); li.append(a, el("div", { class: "src" }, n.date)); nl.appendChild(li); });
+    c5.appendChild(nl); pane.appendChild(c5);
+  }
+  pane.appendChild(el("p", { class: "note" }, "Before costs and tax. A round trip costs about 0.8%; gains held 12 months or less are taxed at 20%. Model estimate from public data, not investment advice."));
+  document.getElementById("sheet").classList.add("open"); close.focus();
+}
+document.getElementById("sheet").addEventListener("click", e => { if (e.target.hasAttribute("data-close")) document.getElementById("sheet").classList.remove("open"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("sheet").classList.remove("open"); });
+
+/* ---------- market ---------- */
+function renderMarket() {
+  const g = document.getElementById("mkt"); g.innerHTML = "";
+  D.market.forEach(m => { const c = el("div", { class: "mk" }); c.append(el("div", { class: "l" }, m.label), el("div", { class: "v" }, m.value)); const r = [m.read, m.pct != null ? `percentile ${Math.round(m.pct * 100)}` : null].filter(Boolean).join(" · "); if (r) c.append(el("div", { class: "r" }, r)); g.appendChild(c); });
+  const ul = document.getElementById("mnews"); ul.innerHTML = "";
+  D.market_news.forEach(n => { const li = el("li"); li.append(el("a", { href: n.link, target: "_blank", rel: "noopener noreferrer" }, n.title), el("div", { class: "src" }, n.date)); ul.appendChild(li); });
+  const imp = D.importance["6m"]; const tot = imp.reduce((a, b) => a + b[1], 0);
+  const macroWords = ["market", "India VIX", "rupee", "crude", "US", "gold", "election", "Budget", "share of stocks", "sector"];
+  document.getElementById("macroNote").textContent = "Top inputs of the 6-month model, by share of the model's total improvement. Inputs about the market, economy and politics apply to every stock on a date, so they mostly shift when stock-specific signals work rather than which stock ranks first.";
+  hbars(document.getElementById("impChart"), imp.map(([l, v]) => [l, v / tot]));
+  const A = D.ablation || {}, at = document.getElementById("ablTable"); at.innerHTML = "";
+  if (!Object.keys(A).length) { document.getElementById("ablCard").hidden = true; return; }
+  const t = el("table"), hr = el("tr");
+  ["Holding period", "Inputs used", "Top 5% hit rate", "Top 20 hit rate", "Bottom 5% hit rate", "Usual share"].forEach(x => hr.appendChild(el("th", {}, x))); t.appendChild(hr);
+  const NM = { all: "Stock + economy + politics", no_political: "Without election/Budget calendar", stock_only: "Stock data only" };
+  Object.entries(A).forEach(([k, v]) => { const [h, set] = k.split("|"); const r = el("tr");
+    [HL[h], NM[set] || set, pct(v.top5, 1), pct(v.top20_hit, 1), pct(v.bottom5, 1), pct(v.base, 1)].forEach(x => r.appendChild(el("td", {}, x))); t.appendChild(r); });
+  at.appendChild(t);
+}
+function hbars(host, rows) {
+  host.innerHTML = ""; const W = Math.min(640, host.clientWidth || 600), rh = 24, lw = Math.min(250, W * 0.5), Hh = rows.length * rh;
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${Hh}`, width: "100%", role: "img" }); const mx = Math.max(...rows.map(r => r[1]));
+  rows.forEach(([l, v], i) => { const y = i * rh; const t = sv("text", { x: 0, y: y + 15 }); t.textContent = l; t.style.fill = css("--ink"); svg.appendChild(t);
+    svg.appendChild(sv("rect", { x: lw, y: y + 5, width: Math.max(2, v / mx * (W - lw - 44)), height: 12, rx: 3, fill: css("--bar") }));
+    const vt = sv("text", { x: lw + v / mx * (W - lw - 44) + 6, y: y + 15 }); vt.textContent = pct(v); svg.appendChild(vt); });
+  host.appendChild(svg);
+}
+
+/* ---------- track record ---------- */
+let calH = "6m";
+function renderTrack() {
+  const host = document.getElementById("evalTable"); host.innerHTML = "";
+  const t = el("table"); const hr = el("tr"); ["Holding period", "Tested", "Usual share", "Top 20 hit rate", "Top 20 vs average stock", "Ranking skill (AUC)"].forEach(x => hr.appendChild(el("th", {}, x))); t.appendChild(hr);
+  Object.keys(HL).forEach(h => { const e = ev[h]; const r = el("tr"); [HL[h], `${e.first.slice(0, 4)}-${e.last.slice(0, 4)}`, pct(e.base_rate), pct(e.top20_hit), spct(e.top20_minus_universe), e.auc.toFixed(3)].forEach(x => r.appendChild(el("td", {}, x))); t.appendChild(r); });
+  host.appendChild(t);
+  const ch = document.getElementById("calH"); ch.innerHTML = "";
+  Object.keys(HL).forEach(h => { const b = el("button", { class: "chip", "aria-pressed": String(h === calH), type: "button" }, HL[h]); b.addEventListener("click", () => { calH = h; renderTrack(); }); ch.appendChild(b); });
+  bucketChart(document.getElementById("calChart"), D.buckets[calH], D.base[calH]);
+  yearChart(document.getElementById("yearChart"), ev[calH].by_year);
+  const lt = D.live_track, lv = document.getElementById("live"); lv.innerHTML = "";
+  lv.appendChild(el("p", { class: "lede" }, lt.matured ? `${lt.matured} logged picks have reached the end of their holding period: ${pct(lt.hit_rate)} beat the Nifty 50, against ${pct(lt.expected)} expected.` : `Logging started ${fdate(lt.first_day)} (${lt.days_logged} day${lt.days_logged > 1 ? "s" : ""}, ${lt.picks_logged} picks). Results appear here as holding periods end; the first 1-month results arrive about a month after logging starts.`));
+}
+function bucketChart(host, bk, base) {
+  host.innerHTML = ""; const W = Math.min(640, host.clientWidth || 600), Hh = 220, m = { l: 40, r: 8, t: 10, b: 34 };
+  const lo = Math.min(...bk.map(b => b.rate), base) - 0.05, hi = Math.max(...bk.map(b => b.rate), base) + 0.03;
+  const n = bk.length, bw = (W - m.l - m.r) / n, Y = v => m.t + (1 - (v - lo) / (hi - lo)) * (Hh - m.t - m.b);
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${Hh}`, width: "100%", role: "img", "aria-label": "Hit rate by score group" });
+  for (let v = Math.ceil(lo * 20) / 20; v <= hi; v += 0.05) { svg.appendChild(sv("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid") })); const t = sv("text", { x: m.l - 4, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = pct(v); svg.appendChild(t); }
+  const tip = el("div", { class: "tip" });
+  bk.forEach((b, i) => { const x = m.l + i * bw;
+    svg.appendChild(sv("rect", { x: x + 1.5, y: Y(b.rate), width: bw - 3, height: Y(lo) - Y(b.rate), rx: 2, fill: b.rate >= base ? css("--bar") : css("--bar-weak") }));
+    const hit = sv("rect", { x, y: m.t, width: bw, height: Hh - m.t - m.b, fill: "transparent" });
+    hit.addEventListener("pointermove", e => { const r = host.getBoundingClientRect(); tip.textContent = `Score group ${i * 5}-${i * 5 + 5}%: ${pct(b.rate, 1)} beat the index; average return over it ${spct(b.mean)} (${b.n.toLocaleString("en-IN")} cases)`; tip.style.display = "block"; tip.style.left = Math.min(e.clientX - r.left + 10, r.width - 230) + "px"; tip.style.top = "8px"; });
+    hit.addEventListener("pointerleave", () => tip.style.display = "none"); svg.appendChild(hit); });
+  svg.appendChild(sv("line", { x1: m.l, x2: W - m.r, y1: Y(base), y2: Y(base), stroke: css("--ink"), "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
+  const tl = sv("text", { x: m.l + 4, y: Hh - 18 }); tl.textContent = "lowest scores"; svg.appendChild(tl);
+  const tr = sv("text", { x: W - m.r - 4, y: Hh - 18, "text-anchor": "end" }); tr.textContent = "highest scores"; svg.appendChild(tr);
+  const tb = sv("text", { x: (W + m.l) / 2, y: Hh - 2, "text-anchor": "middle" }); tb.textContent = `dashed line = usual share ${pct(base)}`; svg.appendChild(tb);
+  host.append(svg, tip);
+}
+function calChart(host, bins) {
+  host.innerHTML = ""; const W = Math.min(420, host.clientWidth || 420), Hh = 260, m = { l: 40, r: 10, t: 10, b: 30 };
+  const lo = Math.min(...bins.map(b => Math.min(b.pred, b.actual))) - 0.05, hi = Math.max(...bins.map(b => Math.max(b.pred, b.actual))) + 0.05;
+  const X = v => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r), Y = v => m.t + (1 - (v - lo) / (hi - lo)) * (Hh - m.t - m.b);
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${Hh}`, width: "100%", role: "img", "aria-label": "Predicted vs actual" });
+  for (let v = Math.ceil(lo * 10) / 10; v <= hi; v += 0.1) { svg.appendChild(sv("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid") })); const t = sv("text", { x: m.l - 4, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = pct(v); svg.appendChild(t); const tx = sv("text", { x: X(v), y: Hh - 12, "text-anchor": "middle" }); tx.textContent = pct(v); svg.appendChild(tx); }
+  svg.appendChild(sv("line", { x1: X(lo), y1: Y(lo), x2: X(hi), y2: Y(hi), stroke: css("--axis"), "stroke-dasharray": "4 4" }));
+  const tip = el("div", { class: "tip" });
+  bins.forEach(b => { const c = sv("circle", { cx: X(b.pred), cy: Y(b.actual), r: 6, fill: css("--bar"), stroke: css("--surface"), "stroke-width": 2 }); c.addEventListener("pointermove", e => { const r = host.getBoundingClientRect(); tip.textContent = `Predicted ${pct(b.pred, 1)} → actually beat the index ${pct(b.actual, 1)} (${b.n.toLocaleString("en-IN")} cases)`; tip.style.display = "block"; tip.style.left = Math.min(e.clientX - r.left + 10, r.width - 200) + "px"; tip.style.top = (e.clientY - r.top + 10) + "px"; }); c.addEventListener("pointerleave", () => tip.style.display = "none"); svg.appendChild(c); });
+  const xl = sv("text", { x: (W + m.l) / 2, y: Hh, "text-anchor": "middle" }); xl.textContent = "Predicted probability"; svg.appendChild(xl);
+  host.append(svg, tip);
+}
+function yearChart(host, years) {
+  host.innerHTML = ""; const W = Math.min(640, host.clientWidth || 600), Hh = 200, m = { l: 36, r: 8, t: 10, b: 22 };
+  const n = years.length, bw = (W - m.l - m.r) / n, Y = v => m.t + (1 - v) * (Hh - m.t - m.b);
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${Hh}`, width: "100%", role: "img", "aria-label": "Top 20 hit rate by year" });
+  [0, 0.25, 0.5, 0.75, 1].forEach(v => { svg.appendChild(sv("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: css("--grid") })); const t = sv("text", { x: m.l - 4, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = pct(v); svg.appendChild(t); });
+  const tip = el("div", { class: "tip" });
+  years.forEach((y, i) => { const x = m.l + i * bw;
+    svg.appendChild(sv("rect", { x: x + 2, y: Y(y.top20_hit), width: bw - 4, height: Y(0) - Y(y.top20_hit), rx: 2, fill: css("--bar") }));
+    svg.appendChild(sv("rect", { x: x + 1, y: Y(y.base_rate) - 1, width: bw - 2, height: 2, fill: css("--ink") }));
+    if (i % (W < 500 ? 3 : 2) === 0) { const t = sv("text", { x: x + bw / 2, y: Hh - 6, "text-anchor": "middle" }); t.textContent = y.year; svg.appendChild(t); }
+    const hit = sv("rect", { x, y: m.t, width: bw, height: Hh - m.t - m.b, fill: "transparent" });
+    hit.addEventListener("pointermove", e => { const r = host.getBoundingClientRect(); tip.textContent = `${y.year}: top 20 beat the index ${pct(y.top20_hit)}; usual share ${pct(y.base_rate)}`; tip.style.display = "block"; tip.style.left = Math.min(e.clientX - r.left + 10, r.width - 220) + "px"; tip.style.top = "8px"; });
+    hit.addEventListener("pointerleave", () => tip.style.display = "none"); svg.appendChild(hit); });
+  host.append(svg, tip, el("p", { class: "note" }, "Bars = share of the weekly top 20 that beat the Nifty 50. Black tick = usual share of all stocks."));
+}
+
+/* ---------- tabs, theme ---------- */
+document.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+  document.querySelectorAll("main section").forEach(s => s.hidden = s.id !== b.dataset.t);
+  if (b.dataset.t === "market") renderMarket(); if (b.dataset.t === "track") renderTrack();
+}));
+const THEMES = ["auto", "light", "dark"];
+function applyTheme(t) { if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); document.getElementById("themeBtn").textContent = "Theme: " + t; try { localStorage.setItem("rankTheme", t); } catch (e) {} }
+document.getElementById("themeBtn").addEventListener("click", () => { let c = "auto"; try { c = localStorage.getItem("rankTheme") || "auto"; } catch (e) {} applyTheme(THEMES[(THEMES.indexOf(c) + 1) % 3]); renderList(); });
+try { applyTheme(localStorage.getItem("rankTheme") || "auto"); } catch (e) { applyTheme("auto"); }
+renderList();
+document.body.dataset.state = "ready";
+</script>
+</body>
+</html>
