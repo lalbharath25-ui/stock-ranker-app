@@ -364,6 +364,62 @@ function priceChart(host, pts) {
   [0, pts.length - 1].forEach(i => { const t = sv("text", { x: X(i), y: Hh - 4, "text-anchor": i ? "end" : "start" }); t.textContent = fdate(pts[i][0]); svg.appendChild(t); });
   host.appendChild(svg);
 }
+/* ---------- rupee calculator: past outcomes of the same score group, after costs and tax ---------- */
+function orderCost(value, side, liquid) {
+  const c = D.costs || {};
+  let brk = value * (c.brokerage_pct || 0);
+  if (c.brokerage_max_rs != null) brk = Math.min(brk, c.brokerage_max_rs);
+  brk = Math.max(brk, c.brokerage_min_rs || 0);
+  const stt = value * (c.stt_pct || 0), exch = value * (c.exchange_txn_pct || 0), sebi = value * (c.sebi_fee_pct || 0);
+  const stamp = side === "buy" ? value * (c.stamp_duty_buy_pct || 0) : 0;
+  const gst = (brk + exch + sebi) * (c.gst_pct_on_fees || 0), dp = side === "sell" ? (c.dp_charge_per_sell_rs || 0) : 0;
+  const slip = value * (c.slippage_pct || 0) * (liquid ? 1 : (c.illiquid_slippage_multiplier || 1));
+  return brk + stt + exch + sebi + stamp + gst + dp + slip;
+}
+function afterAll(amount, r, liquid) {
+  const invested = amount - orderCost(amount, "buy", liquid);
+  const end = invested * (1 + r);
+  const proceeds = end - orderCost(end, "sell", liquid);
+  const gain = proceeds - amount;
+  const tax = gain > 0 ? gain * ((D.tax && D.tax.stcg_rate) || 0.2) : 0;
+  return proceeds - tax;
+}
+const inr = x => (x < 0 ? "-" : "") + "Rs " + Math.abs(Math.round(x)).toLocaleString("en-IN");
+function moneyCard(s) {
+  const card = el("div", { class: "card" });
+  let h = s.best_h, amt = 10000;
+  try { amt = Number(localStorage.getItem("rankerAmt")) || 10000; } catch (e) {}
+  const liquid = s.value_cr * 1e7 >= ((D.costs || {}).illiquid_value_threshold_rs || 0);
+  card.appendChild(el("h2", { style: "font-size:15px" }, "What your money could become"));
+  const ctl = el("div", { class: "controls" });
+  const lab = el("label", { class: "meta", for: "amtIn" }, "Amount (Rs)");
+  const inp = el("input", { id: "amtIn", type: "number", min: "500", step: "500", inputmode: "numeric", value: String(amt), style: "width:120px;font:inherit;padding:7px 10px;border-radius:10px;border:1px solid var(--ring);background:var(--surface);color:var(--ink)" });
+  ctl.append(lab, inp);
+  const hc = el("div", { class: "controls" });
+  Object.keys(HL).forEach(x => { const b = el("button", { class: "chip", type: "button", "aria-pressed": String(x === h) }, HL[x] + (x === s.best_h ? " (suggested)" : "")); b.onclick = () => { h = x; [...hc.children].forEach(c => c.setAttribute("aria-pressed", String(c === b))); draw(); }; hc.appendChild(b); });
+  const out = el("div", { class: "tbl" }), note = el("p", { class: "note" });
+  card.append(ctl, hc, out, note);
+  function draw() {
+    const a = Math.max(0, Number(inp.value) || 0);
+    try { localStorage.setItem("rankerAmt", String(a)); } catch (e) {}
+    const m = (D.money[h] || [])[s.bucket[h]];
+    out.innerHTML = "";
+    if (!m || !a) { note.textContent = "Enter an amount."; return; }
+    const t = el("table"), hr = el("tr");
+    ["Past case", "Stock return", "You'd have (after costs and tax)", "Profit / loss"].forEach(x => hr.appendChild(el("th", {}, x))); t.appendChild(hr);
+    [["Bad (1 in 4 did worse)", m.q25], ["Typical (middle case)", m.median], ["Good (1 in 4 did better)", m.q75], ["Average of all cases", m.mean]].forEach(([label, r]) => {
+      const v = afterAll(a, r, liquid), row = el("tr");
+      row.append(el("td", {}, label), el("td", {}, spct(r)), el("td", {}, inr(v)));
+      const pl = el("td", {}, (v - a >= 0 ? "+" : "") + inr(v - a)); pl.style.color = v - a >= 0 ? "var(--up)" : "var(--down)"; row.appendChild(pl);
+      t.appendChild(row);
+    });
+    out.appendChild(t);
+    note.textContent = `What ${inr(a)} became over ${HL[h]} for ${m.n.toLocaleString("en-IN")} past stocks with a similar score (${D.money_period}), including whatever the market did at the time. ${pct(m.loss_share)} of them lost money; the worst 10% did worse than ${spct(m.q10)}, the best 10% better than ${spct(m.q90)}. After about ${inr(orderCost(a, "buy", liquid) + orderCost(a, "sell", liquid))} in trading costs and ${Math.round(((D.tax && D.tax.stcg_rate) || 0.2) * 100)}% short-term capital-gains tax on profits${h === "12m" ? " (hold a few days past 12 months and the rate drops to 12.5% above Rs 1.25 lakh a year)" : ""}. Past results, not a promise.`;
+  }
+  inp.addEventListener("input", draw);
+  draw();
+  return card;
+}
 function openStock(s) {
   const pane = document.getElementById("pane"); pane.innerHTML = "";
   const close = el("button", { class: "close", type: "button", "data-close": "" }, "Close"); pane.appendChild(close);
@@ -374,6 +430,7 @@ function openStock(s) {
     el("div", { class: "nm", style: "font-size:20px" }, `${HL[h]}, until about ${fdate(s.hold_until)}`),
     el("p", { class: "lede", style: "margin:6px 0 0" }, `Its model score ${s.score_pct[h] >= 0.99 ? "is in the top 1% of stocks today" : "is higher than " + pct(s.score_pct[h]) + " of stocks today"}. In past years, ${pct(s.best_p)} of stocks in that score group beat the Nifty 50 over ${HL[h]} (usual share ${pct(s.base)}). Their return over the index: median ${spct(s.typical.median)}, average ${spct(s.typical.mean)}, middle half ${spct(s.typical.q25)} to ${spct(s.typical.q75)} (${s.typical.n.toLocaleString("en-IN")} past cases).`));
   pane.appendChild(c1);
+  if (D.money) pane.appendChild(moneyCard(s));
   const c2 = el("div", { class: "card" }); c2.appendChild(el("h2", { style: "font-size:15px" }, "Chance to beat the Nifty 50, by holding period")); probBars(c2, s); pane.appendChild(c2);
   const c3 = el("div", { class: "card reasons" }); c3.appendChild(el("h2", { style: "font-size:15px" }, `Why (for the ${HL[h]} estimate)`));
   const ul = el("ul", { style: "padding-left:18px;margin:4px 0" });
